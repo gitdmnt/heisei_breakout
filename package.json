@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "api:dev": "wrangler pages dev --proxy 5173"
+    "api:dev": "wrangler pages dev ./public --port 8788"
   },
   "dependencies": {
     "clsx": "^2.1.1",
