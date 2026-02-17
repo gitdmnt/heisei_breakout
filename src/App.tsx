@@ -20,7 +20,7 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-bg text-slate-100">
+    <div className="min-h-screen h-screen bg-bg text-slate-100">
       {mode === "top" ? (
         <TopPage packet={packet} onGenerate={handleGenerate} />
       ) : (

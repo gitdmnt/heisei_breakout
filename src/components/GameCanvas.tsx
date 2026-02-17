@@ -67,6 +67,9 @@ export function GameCanvas({
   const pointerXRef = useRef(meta.width / 2);
   const aliveMaskRef = useRef<Uint8Array>(new Uint8Array(initialAliveMask));
   const remainingRef = useRef(blocks.length);
+  const speedRef = useRef(ballSpeed * 82);
+  const [speedMultiplier, setSpeedMultiplier] = useState(1);
+  const [resetCount, setResetCount] = useState(0);
 
   const [hud, setHud] = useState<HudState>({
     score: 0,
@@ -76,9 +79,13 @@ export function GameCanvas({
   });
 
   const boardSize = useMemo(
-    () => ({ width: meta.width, height: meta.height }),
+    () => ({ width: meta.width * 0.7, height: meta.height * 0.7 }),
     [meta.height, meta.width],
   );
+
+  useEffect(() => {
+    speedRef.current = ballSpeed * 82 * speedMultiplier;
+  }, [ballSpeed, speedMultiplier]);
 
   // ゲーム初期化
   useEffect(() => {
@@ -91,7 +98,7 @@ export function GameCanvas({
       remaining: blocks.length,
       status: "ready",
     });
-  }, [blocks.length, initialAliveMask, meta.height, meta.width]);
+  }, [blocks.length, initialAliveMask, meta.height, meta.width, resetCount]);
 
   // ゲームループ
   useEffect(() => {
@@ -110,7 +117,7 @@ export function GameCanvas({
     }
 
     const cell = meta.cellSize;
-    const speed = ballSpeed * 82;
+    const speed = () => speedRef.current;
 
     const paddle: PaddleState = {
       w: Math.max(80, meta.width * 0.14),
@@ -122,12 +129,12 @@ export function GameCanvas({
     const ball: BallState = {
       x: meta.width / 2,
       y: meta.height * 0.65,
-      vx: speed,
-      vy: -speed,
+      vx: speed(),
+      vy: -speed(),
       r: 7,
     };
 
-    const drawFrame = () => {
+    const drawFrame = (now: number) => {
       ctx.clearRect(0, 0, meta.width, meta.height);
       ctx.drawImage(afterImage, 0, 0, meta.width, meta.height);
 
@@ -145,13 +152,58 @@ export function GameCanvas({
         ctx.drawImage(beforeImage, x, y, w, h, x, y, w, h);
       }
 
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+      if (status === "playing") {
+        const pulse = (now % 2400) / 2400;
+        const glow = pulse < 0.35 ? (0.35 - pulse) / 0.35 : 0;
 
+        if (glow > 0) {
+          ctx.save();
+          ctx.globalAlpha = 0.35 * glow;
+          ctx.globalCompositeOperation = "screen";
+          ctx.fillStyle = "#ffffff";
+          ctx.shadowColor = "#ffffff";
+          ctx.shadowBlur = 18 * glow;
+
+          for (let i = 0; i < blocks.length; i++) {
+            const b = blocks[i];
+            const idx = b.y * meta.cols + b.x;
+            if (aliveMaskRef.current[idx] === 0) {
+              continue;
+            }
+            const x = b.x * cell;
+            const y = b.y * cell;
+            const w = Math.min(cell, meta.width - x);
+            const h = Math.min(cell, meta.height - y);
+            ctx.fillRect(x, y, w, h);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      ctx.save();
+      ctx.fillStyle = "#0b0b0b";
+      ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(paddle.x, paddle.y, paddle.w, paddle.h);
+      ctx.strokeStyle = "#0b0b0b";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(paddle.x, paddle.y, paddle.w, paddle.h);
+      ctx.restore();
+
+      ctx.save();
       ctx.beginPath();
-      ctx.fillStyle = "#fde68a";
+      ctx.fillStyle = "#ffffff";
       ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "#0b0b0b";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
 
       ctx.fillStyle = "rgba(255,255,255,0.92)";
       ctx.font = "bold 14px ui-sans-serif, system-ui";
@@ -177,8 +229,8 @@ export function GameCanvas({
     const resetBall = () => {
       ball.x = meta.width / 2;
       ball.y = meta.height * 0.65;
-      ball.vx = speed * (Math.random() > 0.5 ? 1 : -1);
-      ball.vy = -speed;
+      ball.vx = speed() * (Math.random() > 0.5 ? 1 : -1);
+      ball.vy = -speed();
       paddle.x = meta.width / 2 - paddle.w / 2;
     };
 
@@ -187,8 +239,16 @@ export function GameCanvas({
       lastTime = now;
 
       if (status !== "playing") {
-        drawFrame();
+        drawFrame(now);
         return;
+      }
+
+      const desiredSpeed = speed();
+      const currentSpeed = Math.hypot(ball.vx, ball.vy);
+      if (currentSpeed > 0 && desiredSpeed > 0) {
+        const scale = desiredSpeed / currentSpeed;
+        ball.vx *= scale;
+        ball.vy *= scale;
       }
 
       paddle.x = clamp(
@@ -228,7 +288,7 @@ export function GameCanvas({
         circleRectHit(ball, paddle.x, paddle.y, paddle.w, paddle.h)
       ) {
         const hitPos = ((ball.x - paddle.x) / paddle.w - 0.5) * 2;
-        ball.vx = speed * hitPos;
+        ball.vx = speed() * hitPos;
         ball.vy = -Math.abs(ball.vy);
         ball.y = paddle.y - ball.r - 0.2;
       }
@@ -306,11 +366,11 @@ export function GameCanvas({
         }
       }
 
-      drawFrame();
+      drawFrame(now);
       animationRef.current = requestAnimationFrame(step);
     };
 
-    drawFrame();
+    drawFrame(performance.now());
     animationRef.current = requestAnimationFrame(step);
 
     return () => {
@@ -318,7 +378,11 @@ export function GameCanvas({
         cancelAnimationFrame(animationRef.current);
       }
     };
-  }, [afterImage, ballSpeed, beforeImage, blocks, meta, title]);
+  }, [afterImage, beforeImage, blocks, meta, title, resetCount]);
+
+  const handleReset = () => {
+    setResetCount((prev) => prev + 1);
+  };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -331,24 +395,64 @@ export function GameCanvas({
     pointerXRef.current = (e.clientX - rect.left) * scaleX;
   };
 
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2 text-sm text-slate-200">
-        <span>Score: {hud.score}</span>
-        <span>Lives: {hud.lives}</span>
-        <span>Blocks: {hud.remaining}</span>
-        <span className="font-semibold text-cyan-200">
-          {hud.status.toUpperCase()}
-        </span>
-      </div>
+  const proceeding = useMemo(() => {
+    if (blocks.length === 0) {
+      return 0;
+    }
+    const cleared = blocks.length - hud.remaining;
+    return Math.max(
+      0,
+      Math.min(100, Math.round((cleared / blocks.length) * 100)),
+    );
+  }, [blocks.length, hud.remaining]);
 
-      <div className="overflow-hidden rounded-2xl border border-slate-700 bg-black shadow-soft">
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-6">
+      <div className="flex flex-col flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/40 px-3 py-3 text-sm text-slate-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
+          <label className="flex items-center gap-2">
+            <span className="whitespace-nowrap text-slate-300">Speed</span>
+            <input
+              type="range"
+              min={0.6}
+              max={2.0}
+              step={0.05}
+              value={speedMultiplier}
+              onChange={(e) => setSpeedMultiplier(Number(e.target.value))}
+              className="w-40 accent-cyan-300"
+            />
+            <span className="w-12 text-right text-slate-100">
+              {speedMultiplier.toFixed(2)}x
+            </span>
+          </label>
+          <button
+            onClick={handleReset}
+            className="rounded-lg border border-cyan-300/40 bg-cyan-300/10 px-3 py-2 font-medium text-cyan-100 hover:bg-cyan-300/20"
+          >
+            Restart
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2 text-sm text-slate-200">
+          <span>Proceeding: {proceeding}%</span>
+          <span>Balls: {hud.lives}</span>
+          <span>Remaining Blocks: {hud.remaining}</span>
+          <span className="font-semibold text-cyan-200">
+            {hud.status.toUpperCase()}
+          </span>
+        </div>
+      </div>
+      <div
+        className="mx-auto inline-block overflow-hidden rounded-2xl border border-slate-700 bg-black shadow-soft"
+        style={{
+          width: `${boardSize.width}px`,
+          height: `${boardSize.height}px`,
+        }}
+      >
         <canvas
           ref={canvasRef}
           onPointerMove={onPointerMove}
           onPointerDown={onPointerMove}
-          className="h-auto w-full touch-none"
-          style={{ aspectRatio: `${boardSize.width} / ${boardSize.height}` }}
+          className="h-full w-full touch-none"
         />
       </div>
     </div>

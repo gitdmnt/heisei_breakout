@@ -75,7 +75,7 @@ export function GamePage({ packet, onEdit }: GamePageProps) {
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-3 py-4 md:px-6 md:py-6">
+    <main className="mx-auto w-full max-w-6xl h-full max-h-screen px-3 py-4 md:px-6 md:py-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold text-slate-100 md:text-2xl">
