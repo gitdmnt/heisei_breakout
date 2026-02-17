@@ -63,7 +63,6 @@ export function GameCanvas({
   ballSpeed,
 }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const revealCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const animationRef = useRef<number | null>(null);
   const pointerXRef = useRef(meta.width / 2);
   const aliveMaskRef = useRef<Uint8Array>(new Uint8Array(initialAliveMask));
@@ -81,12 +80,8 @@ export function GameCanvas({
     [meta.height, meta.width],
   );
 
+  // ゲーム初期化
   useEffect(() => {
-    const reveal = document.createElement("canvas");
-    reveal.width = meta.width;
-    reveal.height = meta.height;
-    revealCanvasRef.current = reveal;
-
     aliveMaskRef.current = new Uint8Array(initialAliveMask);
     remainingRef.current = blocks.length;
 
@@ -98,10 +93,10 @@ export function GameCanvas({
     });
   }, [blocks.length, initialAliveMask, meta.height, meta.width]);
 
+  // ゲームループ
   useEffect(() => {
     const canvas = canvasRef.current;
-    const reveal = revealCanvasRef.current;
-    if (!canvas || !reveal) {
+    if (!canvas) {
       return;
     }
 
@@ -109,9 +104,8 @@ export function GameCanvas({
     canvas.height = meta.height;
 
     const ctx = canvas.getContext("2d");
-    const revealCtx = reveal.getContext("2d");
 
-    if (!ctx || !revealCtx) {
+    if (!ctx) {
       return;
     }
 
@@ -135,14 +129,8 @@ export function GameCanvas({
 
     const drawFrame = () => {
       ctx.clearRect(0, 0, meta.width, meta.height);
-      ctx.drawImage(beforeImage, 0, 0, meta.width, meta.height);
+      ctx.drawImage(afterImage, 0, 0, meta.width, meta.height);
 
-      ctx.fillStyle = "rgba(0,0,0,0.45)";
-      ctx.fillRect(0, 0, meta.width, meta.height);
-
-      ctx.drawImage(reveal, 0, 0);
-
-      ctx.fillStyle = "rgba(110, 231, 255, 0.85)";
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
         const idx = b.y * meta.cols + b.x;
@@ -154,7 +142,7 @@ export function GameCanvas({
         const y = b.y * cell;
         const w = Math.min(cell, meta.width - x);
         const h = Math.min(cell, meta.height - y);
-        ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+        ctx.drawImage(beforeImage, x, y, w, h, x, y, w, h);
       }
 
       ctx.fillStyle = "#f8fafc";
@@ -287,8 +275,6 @@ export function GameCanvas({
           aliveMaskRef.current[idx] = 0;
           remainingRef.current -= 1;
           score += 100;
-
-          revealCtx.drawImage(afterImage, rx, ry, rw, rh, rx, ry, rw, rh);
 
           const overlapX = Math.min(
             Math.abs(ball.x - rx),
