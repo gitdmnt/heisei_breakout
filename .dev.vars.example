@@ -1,0 +1,6 @@
+# Cloudflare Pages Functions local vars
+# Comma-separated allow list (recommended in production)
+IMAGE_PROXY_ALLOW_HOSTS=i.imgur.com,images.unsplash.com
+
+# Max bytes accepted per image response
+IMAGE_PROXY_MAX_BYTES=10485760
