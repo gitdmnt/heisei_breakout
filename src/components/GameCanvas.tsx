@@ -235,11 +235,18 @@ export function GameCanvas({
     setGameStatus("ready", lives, score);
 
     const resetBall = () => {
-      ball.x = meta.width / 2;
-      ball.y = meta.height * 0.65;
+      paddle.x = meta.width / 2 - paddle.w / 2;
+      ball.x = paddle.x + paddle.w / 2;
+      ball.y = paddle.y - ball.r - 0.5;
+      ball.vx = 0;
+      ball.vy = 0;
+    };
+
+    const launchBall = () => {
+      ball.x = paddle.x + paddle.w / 2;
+      ball.y = paddle.y - ball.r - 0.5;
       ball.vx = speed() * (Math.random() > 0.5 ? 1 : -1);
       ball.vy = -speed();
-      paddle.x = meta.width / 2 - paddle.w / 2;
     };
 
     const step = (now: number) => {
@@ -247,8 +254,17 @@ export function GameCanvas({
       lastTime = now;
 
       if (status !== "playing") {
+        paddle.x = clamp(
+          pointerXRef.current - paddle.w / 2,
+          0,
+          meta.width - paddle.w,
+        );
+        ball.x = paddle.x + paddle.w / 2;
+        ball.y = paddle.y - ball.r - 0.5;
+
         if (status === "ready" && startRequestedRef.current) {
           startRequestedRef.current = false;
+          launchBall();
           status = "playing";
           setGameStatus(status, lives, score);
           lastTime = now;
@@ -294,6 +310,7 @@ export function GameCanvas({
         if (lives <= 0) {
           status = "lose";
         } else {
+          status = "ready";
           resetBall();
         }
         setGameStatus(status, lives, score);
@@ -433,10 +450,10 @@ export function GameCanvas({
 
   return (
     <div
-      className="mx-auto inline-block overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"
+      className="mx-auto w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"
       style={{
-        width: `${boardSize.width}px`,
-        height: `${boardSize.height}px`,
+        maxWidth: `${boardSize.width}px`,
+        aspectRatio: `${meta.width} / ${meta.height}`,
       }}
     >
       <canvas
