@@ -8,13 +8,13 @@ type TopPageProps = {
 
 export function TopPage({ packet, onGenerate }: TopPageProps) {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8 md:py-12">
-      <header className="mb-6 text-center md:mb-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-100 md:text-4xl">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-10 md:gap-12 md:py-14">
+      <header className="flex flex-col items-center gap-3 text-center">
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">
           Heisei Breakout
         </h1>
-        <p className="mt-2 text-sm text-slate-400 md:text-base">
-          Before/After画像の差分からブロック崩しを自動生成します
+        <p className="max-w-2xl text-sm text-slate-500 md:text-base">
+          脱衣ブロック崩しを自動生成します。
         </p>
       </header>
 

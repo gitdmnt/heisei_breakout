@@ -9,6 +9,10 @@ type GameCanvasProps = {
   blocks: DiffBlock[];
   initialAliveMask: Uint8Array;
   ballSpeed: number;
+  speedMultiplier: number;
+  resetKey: number;
+  onHudChange?: (hud: HudState) => void;
+  onProceedingChange?: (proceeding: number) => void;
 };
 
 type BallState = {
@@ -26,9 +30,9 @@ type PaddleState = {
   h: number;
 };
 
-type Status = "ready" | "playing" | "win" | "lose";
+export type Status = "ready" | "playing" | "win" | "lose";
 
-type HudState = {
+export type HudState = {
   score: number;
   lives: number;
   remaining: number;
@@ -61,6 +65,10 @@ export function GameCanvas({
   blocks,
   initialAliveMask,
   ballSpeed,
+  speedMultiplier,
+  resetKey,
+  onHudChange,
+  onProceedingChange,
 }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animationRef = useRef<number | null>(null);
@@ -68,8 +76,7 @@ export function GameCanvas({
   const aliveMaskRef = useRef<Uint8Array>(new Uint8Array(initialAliveMask));
   const remainingRef = useRef(blocks.length);
   const speedRef = useRef(ballSpeed * 82);
-  const [speedMultiplier, setSpeedMultiplier] = useState(1);
-  const [resetCount, setResetCount] = useState(0);
+  const startRequestedRef = useRef(false);
 
   const [hud, setHud] = useState<HudState>({
     score: 0,
@@ -79,7 +86,7 @@ export function GameCanvas({
   });
 
   const boardSize = useMemo(
-    () => ({ width: meta.width * 0.7, height: meta.height * 0.7 }),
+    () => ({ width: meta.width * 0.75, height: meta.height * 0.75 }),
     [meta.height, meta.width],
   );
 
@@ -91,6 +98,7 @@ export function GameCanvas({
   useEffect(() => {
     aliveMaskRef.current = new Uint8Array(initialAliveMask);
     remainingRef.current = blocks.length;
+    startRequestedRef.current = false;
 
     setHud({
       score: 0,
@@ -98,7 +106,7 @@ export function GameCanvas({
       remaining: blocks.length,
       status: "ready",
     });
-  }, [blocks.length, initialAliveMask, meta.height, meta.width, resetCount]);
+  }, [blocks.length, initialAliveMask, meta.height, meta.width, resetKey]);
 
   // ゲームループ
   useEffect(() => {
@@ -221,10 +229,10 @@ export function GameCanvas({
 
     let score = 0;
     let lives = 3;
-    let status: Status = "playing";
+    let status: Status = "ready";
     let lastTime = performance.now();
 
-    setGameStatus("playing", lives, score);
+    setGameStatus("ready", lives, score);
 
     const resetBall = () => {
       ball.x = meta.width / 2;
@@ -239,8 +247,16 @@ export function GameCanvas({
       lastTime = now;
 
       if (status !== "playing") {
-        drawFrame(now);
-        return;
+        if (status === "ready" && startRequestedRef.current) {
+          startRequestedRef.current = false;
+          status = "playing";
+          setGameStatus(status, lives, score);
+          lastTime = now;
+        } else {
+          drawFrame(now);
+          animationRef.current = requestAnimationFrame(step);
+          return;
+        }
       }
 
       const desiredSpeed = speed();
@@ -378,11 +394,7 @@ export function GameCanvas({
         cancelAnimationFrame(animationRef.current);
       }
     };
-  }, [afterImage, beforeImage, blocks, meta, title, resetCount]);
-
-  const handleReset = () => {
-    setResetCount((prev) => prev + 1);
-  };
+  }, [afterImage, beforeImage, blocks, meta, title, resetKey]);
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -393,6 +405,11 @@ export function GameCanvas({
     const rect = canvas.getBoundingClientRect();
     const scaleX = meta.width / rect.width;
     pointerXRef.current = (e.clientX - rect.left) * scaleX;
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    onPointerMove(e);
+    startRequestedRef.current = true;
   };
 
   const proceeding = useMemo(() => {
@@ -406,55 +423,28 @@ export function GameCanvas({
     );
   }, [blocks.length, hud.remaining]);
 
+  useEffect(() => {
+    onHudChange?.(hud);
+  }, [hud, onHudChange]);
+
+  useEffect(() => {
+    onProceedingChange?.(proceeding);
+  }, [onProceedingChange, proceeding]);
+
   return (
-    <div className="flex flex-wrap items-center justify-center gap-6">
-      <div className="flex flex-col flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/40 px-3 py-3 text-sm text-slate-200">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
-          <label className="flex items-center gap-2">
-            <span className="whitespace-nowrap text-slate-300">Speed</span>
-            <input
-              type="range"
-              min={0.6}
-              max={2.0}
-              step={0.05}
-              value={speedMultiplier}
-              onChange={(e) => setSpeedMultiplier(Number(e.target.value))}
-              className="w-40 accent-cyan-300"
-            />
-            <span className="w-12 text-right text-slate-100">
-              {speedMultiplier.toFixed(2)}x
-            </span>
-          </label>
-          <button
-            onClick={handleReset}
-            className="rounded-lg border border-cyan-300/40 bg-cyan-300/10 px-3 py-2 font-medium text-cyan-100 hover:bg-cyan-300/20"
-          >
-            Restart
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2 text-sm text-slate-200">
-          <span>Proceeding: {proceeding}%</span>
-          <span>Balls: {hud.lives}</span>
-          <span>Remaining Blocks: {hud.remaining}</span>
-          <span className="font-semibold text-cyan-200">
-            {hud.status.toUpperCase()}
-          </span>
-        </div>
-      </div>
-      <div
-        className="mx-auto inline-block overflow-hidden rounded-2xl border border-slate-700 bg-black shadow-soft"
-        style={{
-          width: `${boardSize.width}px`,
-          height: `${boardSize.height}px`,
-        }}
-      >
-        <canvas
-          ref={canvasRef}
-          onPointerMove={onPointerMove}
-          onPointerDown={onPointerMove}
-          className="h-full w-full touch-none"
-        />
-      </div>
+    <div
+      className="mx-auto inline-block overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"
+      style={{
+        width: `${boardSize.width}px`,
+        height: `${boardSize.height}px`,
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        onPointerMove={onPointerMove}
+        onPointerDown={onPointerDown}
+        className="h-full w-full touch-none"
+      />
     </div>
   );
 }

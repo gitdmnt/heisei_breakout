@@ -60,7 +60,7 @@ export function processImageDiff(
   const blocks: DiffBlock[] = [];
 
   // RGB差分平均。閾値は経験値で調整。
-  const threshold = 28;
+  const threshold = 5;
 
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
