@@ -39,6 +39,8 @@ export type HudState = {
   status: Status;
 };
 
+const PADDLE_AREA = 80;
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -77,6 +79,9 @@ export function GameCanvas({
   const remainingRef = useRef(blocks.length);
   const speedRef = useRef(ballSpeed * 82);
   const startRequestedRef = useRef(false);
+  const statusRef = useRef<Status>("ready");
+  const stepRef = useRef<((now: number) => void) | null>(null);
+  const isRunningRef = useRef(false);
 
   const [hud, setHud] = useState<HudState>({
     score: 0,
@@ -86,7 +91,10 @@ export function GameCanvas({
   });
 
   const boardSize = useMemo(
-    () => ({ width: meta.width * 0.75, height: meta.height * 0.75 }),
+    () => ({
+      width: meta.width * 0.75,
+      height: (meta.height + PADDLE_AREA) * 0.75,
+    }),
     [meta.height, meta.width],
   );
 
@@ -99,6 +107,8 @@ export function GameCanvas({
     aliveMaskRef.current = new Uint8Array(initialAliveMask);
     remainingRef.current = blocks.length;
     startRequestedRef.current = false;
+    statusRef.current = "ready";
+    isRunningRef.current = false;
 
     setHud({
       score: 0,
@@ -115,8 +125,11 @@ export function GameCanvas({
       return;
     }
 
+    const paddleArea = PADDLE_AREA;
+    const canvasHeight = meta.height + paddleArea;
+
     canvas.width = meta.width;
-    canvas.height = meta.height;
+    canvas.height = canvasHeight;
 
     const ctx = canvas.getContext("2d");
 
@@ -131,7 +144,7 @@ export function GameCanvas({
       w: Math.max(80, meta.width * 0.14),
       h: 12,
       x: meta.width / 2 - Math.max(80, meta.width * 0.14) / 2,
-      y: meta.height - 34,
+      y: meta.height + (paddleArea - 12) / 2,
     };
 
     const ball: BallState = {
@@ -142,10 +155,18 @@ export function GameCanvas({
       r: 7,
     };
 
-    const drawFrame = (now: number) => {
-      ctx.clearRect(0, 0, meta.width, meta.height);
-      ctx.drawImage(afterImage, 0, 0, meta.width, meta.height);
+    const bgCanvas = document.createElement("canvas");
+    bgCanvas.width = meta.width;
+    bgCanvas.height = meta.height;
+    const bgCtx = bgCanvas.getContext("2d");
+    bgCtx?.drawImage(afterImage, 0, 0, meta.width, meta.height);
 
+    const blocksCanvas = document.createElement("canvas");
+    blocksCanvas.width = meta.width;
+    blocksCanvas.height = meta.height;
+    const blocksCtx = blocksCanvas.getContext("2d");
+
+    if (blocksCtx) {
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
         const idx = b.y * meta.cols + b.x;
@@ -157,70 +178,90 @@ export function GameCanvas({
         const y = b.y * cell;
         const w = Math.min(cell, meta.width - x);
         const h = Math.min(cell, meta.height - y);
-        ctx.drawImage(beforeImage, x, y, w, h, x, y, w, h);
+        blocksCtx.drawImage(beforeImage, x, y, w, h, x, y, w, h);
+      }
+    }
+
+    const drawFrame = () => {
+      if (bgCtx) {
+        ctx.drawImage(bgCanvas, 0, 0);
+      }
+      if (blocksCtx) {
+        ctx.drawImage(blocksCanvas, 0, 0);
       }
 
-      if (status === "playing") {
-        const pulse = (now % 2400) / 2400;
-        const glow = pulse < 0.35 ? (0.35 - pulse) / 0.35 : 0;
-
-        if (glow > 0) {
-          ctx.save();
-          ctx.globalAlpha = 0.35 * glow;
-          ctx.globalCompositeOperation = "screen";
-          ctx.fillStyle = "#ffffff";
-          ctx.shadowColor = "#ffffff";
-          ctx.shadowBlur = 18 * glow;
-
-          for (let i = 0; i < blocks.length; i++) {
-            const b = blocks[i];
-            const idx = b.y * meta.cols + b.x;
-            if (aliveMaskRef.current[idx] === 0) {
-              continue;
-            }
-            const x = b.x * cell;
-            const y = b.y * cell;
-            const w = Math.min(cell, meta.width - x);
-            const h = Math.min(cell, meta.height - y);
-            ctx.fillRect(x, y, w, h);
-          }
-
-          ctx.restore();
-        }
-      }
+      ctx.fillStyle = "#f5f5f7";
+      ctx.fillRect(0, meta.height, meta.width, paddleArea);
 
       ctx.save();
       ctx.fillStyle = "#0b0b0b";
       ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 5;
-      ctx.strokeRect(paddle.x, paddle.y, paddle.w, paddle.h);
-      ctx.strokeStyle = "#0b0b0b";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.strokeRect(paddle.x, paddle.y, paddle.w, paddle.h);
       ctx.restore();
 
       ctx.save();
       ctx.beginPath();
       ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "rgba(255, 77, 141, 0.35)";
+      ctx.shadowBlur = 6;
       ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "#0b0b0b";
-      ctx.lineWidth = 5;
-      ctx.stroke();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.stroke();
       ctx.restore();
 
       ctx.fillStyle = "rgba(255,255,255,0.92)";
       ctx.font = "bold 14px ui-sans-serif, system-ui";
       ctx.fillText(title, 10, 22);
+
+      if (status === "ready") {
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(0, 0, meta.width, meta.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "600 22px ui-sans-serif, system-ui";
+        ctx.fillText("Tap to Start", meta.width / 2, meta.height / 2 - 10);
+        ctx.font = "14px ui-sans-serif, system-ui";
+        ctx.fillText(
+          "Move paddle to choose launch",
+          meta.width / 2,
+          meta.height / 2 + 16,
+        );
+        ctx.restore();
+      }
+
+      if (status === "win" || status === "lose") {
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillRect(0, 0, meta.width, meta.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "700 24px ui-sans-serif, system-ui";
+        ctx.fillText(
+          status === "win" ? "Game Clear" : "Game Over",
+          meta.width / 2,
+          meta.height / 2 - 8,
+        );
+        ctx.font = "14px ui-sans-serif, system-ui";
+        ctx.fillText("Tap to restart", meta.width / 2, meta.height / 2 + 18);
+        ctx.restore();
+      }
     };
 
-    const setGameStatus = (status: Status, lives: number, score: number) => {
+    const setGameStatus = (
+      nextStatus: Status,
+      lives: number,
+      score: number,
+    ) => {
+      statusRef.current = nextStatus;
       setHud({
-        status,
+        status: nextStatus,
         lives,
         score,
         remaining: remainingRef.current,
@@ -249,6 +290,8 @@ export function GameCanvas({
       ball.vy = -speed();
     };
 
+    let frameCount = 0;
+
     const step = (now: number) => {
       const dt = Math.min((now - lastTime) / 1000, 1 / 30);
       lastTime = now;
@@ -262,15 +305,40 @@ export function GameCanvas({
         ball.x = paddle.x + paddle.w / 2;
         ball.y = paddle.y - ball.r - 0.5;
 
-        if (status === "ready" && startRequestedRef.current) {
+        if (
+          (status === "ready" || status === "lose" || status === "win") &&
+          startRequestedRef.current
+        ) {
           startRequestedRef.current = false;
+          if (status !== "ready") {
+            lives = 3;
+            score = 0;
+            aliveMaskRef.current = new Uint8Array(initialAliveMask);
+            remainingRef.current = blocks.length;
+            if (blocksCtx) {
+              blocksCtx.clearRect(0, 0, meta.width, meta.height);
+              for (let i = 0; i < blocks.length; i++) {
+                const b = blocks[i];
+                const idx = b.y * meta.cols + b.x;
+                if (aliveMaskRef.current[idx] === 0) {
+                  continue;
+                }
+                const x = b.x * cell;
+                const y = b.y * cell;
+                const w = Math.min(cell, meta.width - x);
+                const h = Math.min(cell, meta.height - y);
+                blocksCtx.drawImage(beforeImage, x, y, w, h, x, y, w, h);
+              }
+            }
+          }
           launchBall();
           status = "playing";
           setGameStatus(status, lives, score);
           lastTime = now;
         } else {
-          drawFrame(now);
-          animationRef.current = requestAnimationFrame(step);
+          drawFrame();
+          animationRef.current = null;
+          isRunningRef.current = false;
           return;
         }
       }
@@ -305,7 +373,7 @@ export function GameCanvas({
         ball.vy = Math.abs(ball.vy);
       }
 
-      if (ball.y - ball.r > meta.height) {
+      if (ball.y - ball.r > canvasHeight) {
         lives--;
         if (lives <= 0) {
           status = "lose";
@@ -369,6 +437,10 @@ export function GameCanvas({
           remainingRef.current -= 1;
           score += 100;
 
+          if (blocksCtx) {
+            blocksCtx.clearRect(rx, ry, rw, rh);
+          }
+
           const overlapX = Math.min(
             Math.abs(ball.x - rx),
             Math.abs(ball.x - (rx + rw)),
@@ -399,17 +471,25 @@ export function GameCanvas({
         }
       }
 
-      drawFrame(now);
+      frameCount += 1;
+      if (frameCount % 2 === 0) {
+        drawFrame();
+      }
       animationRef.current = requestAnimationFrame(step);
+      isRunningRef.current = true;
     };
 
-    drawFrame(performance.now());
-    animationRef.current = requestAnimationFrame(step);
+    stepRef.current = step;
+    drawFrame();
+    animationRef.current = null;
+    isRunningRef.current = false;
 
     return () => {
       if (animationRef.current) {
         cancelAnimationFrame(animationRef.current);
       }
+      animationRef.current = null;
+      isRunningRef.current = false;
     };
   }, [afterImage, beforeImage, blocks, meta, title, resetKey]);
 
@@ -422,11 +502,22 @@ export function GameCanvas({
     const rect = canvas.getBoundingClientRect();
     const scaleX = meta.width / rect.width;
     pointerXRef.current = (e.clientX - rect.left) * scaleX;
+
+    if (!isRunningRef.current && statusRef.current === "ready") {
+      if (stepRef.current) {
+        isRunningRef.current = true;
+        animationRef.current = requestAnimationFrame(stepRef.current);
+      }
+    }
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     onPointerMove(e);
     startRequestedRef.current = true;
+    if (!isRunningRef.current && stepRef.current) {
+      isRunningRef.current = true;
+      animationRef.current = requestAnimationFrame(stepRef.current);
+    }
   };
 
   const proceeding = useMemo(() => {
@@ -453,7 +544,7 @@ export function GameCanvas({
       className="mx-auto w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"
       style={{
         maxWidth: `${boardSize.width}px`,
-        aspectRatio: `${meta.width} / ${meta.height}`,
+        aspectRatio: `${meta.width} / ${meta.height + PADDLE_AREA}`,
       }}
     >
       <canvas

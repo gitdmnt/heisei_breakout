@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GameCanvas, type HudState } from "../components/GameCanvas";
 import type { PacketV1 } from "../types/packet";
 import type { ProcessedDiff } from "../types/game";
@@ -24,6 +24,8 @@ export function GamePage({ packet, onEdit }: GamePageProps) {
   const [resetKey, setResetKey] = useState(0);
   const [hud, setHud] = useState<HudState | null>(null);
   const [proceeding, setProceeding] = useState(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const gameAreaRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let canceled = false;
@@ -71,6 +73,16 @@ export function GamePage({ packet, onEdit }: GamePageProps) {
     };
   }, [packet.a, packet.b, packet.g]);
 
+  useEffect(() => {
+    const onChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+    };
+  }, []);
+
   const onShare = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -84,10 +96,21 @@ export function GamePage({ packet, onEdit }: GamePageProps) {
     setResetKey((prev) => prev + 1);
   };
 
+  const onToggleFullscreen = async () => {
+    if (!document.fullscreenElement) {
+      await gameAreaRef.current?.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  };
+
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-5 py-6 md:gap-8 md:py-10">
       <div className="flex flex-col gap-6 lg:flex-row">
-        <section className="flex flex-1 items-center justify-center rounded-3xl border border-slate-200 bg-white/90 p-4 shadow-card">
+        <section
+          ref={gameAreaRef}
+          className="flex flex-1 items-center justify-center rounded-3xl border border-slate-200 bg-white/90 p-4 shadow-card"
+        >
           {isLoading && (
             <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-soft">
               画像を解析中...
@@ -133,6 +156,12 @@ export function GamePage({ packet, onEdit }: GamePageProps) {
                 className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-pink-500 border border-pink-200 hover:text-white transition hover:bg-pink-500 hover:border-pink-500"
               >
                 Share
+              </button>
+              <button
+                onClick={onToggleFullscreen}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+              >
+                {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
               </button>
               <button
                 onClick={onEdit}
